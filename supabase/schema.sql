@@ -6,20 +6,27 @@
 -- Enable UUID extension
 create extension if not exists "uuid-ossp";
 
--- 1. PROFILES TABLE (Linked with Firebase UIDs as text primary key)
+-- 1. PROFILES TABLE (Firebase UID primary key)
 create table if not exists public.profiles (
-  id text primary key,
+  id text primary key, -- Firebase UID
   email text unique not null,
+  username text unique,
+  username_normalized text unique,
   display_name text not null,
+  avatar_url text,
   avatar_color text default 'bg-[#E50914] text-white',
-  is_online boolean default true,
-  status_message text,
   bio text,
-  chat_wallpaper text default 'wp-1',
+  is_online boolean default true,
   last_seen_at timestamptz default timezone('utc'::text, now()),
-  updated_at timestamptz default timezone('utc'::text, now()),
-  created_at timestamptz default timezone('utc'::text, now())
+  is_verified boolean default false,
+  is_discoverable boolean default true,
+  chat_wallpaper text default 'wp-1',
+  created_at timestamptz default timezone('utc'::text, now()),
+  updated_at timestamptz default timezone('utc'::text, now())
 );
+
+create index if not exists idx_profiles_username_normalized on public.profiles(username_normalized);
+create index if not exists idx_profiles_display_name on public.profiles(display_name);
 
 -- 2. CONVERSATIONS TABLE
 create table if not exists public.conversations (

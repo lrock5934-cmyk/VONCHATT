@@ -42,12 +42,10 @@ const MainApp: React.FC = () => {
       setPolicyAccepted(true);
       if (firebaseUser) {
         await supabase.from('policy_acceptances').upsert({
-          firebase_uid: firebaseUser.uid,
-          terms_version: POLICY_VERSION,
-          privacy_version: POLICY_VERSION,
-          community_guidelines_version: POLICY_VERSION,
+          profile_id: firebaseUser.uid,
+          policy_version: POLICY_VERSION,
           accepted_at: new Date().toISOString()
-        }, { onConflict: 'firebase_uid' });
+        }, { onConflict: 'profile_id,policy_version' });
       }
     } catch (e) {
       console.error('Error saving policy acceptance:', e);

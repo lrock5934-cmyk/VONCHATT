@@ -305,18 +305,41 @@ export const ChatProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       if (cred.user) {
         const token = await cred.user.getIdToken();
         setSupabaseAuthToken(token);
-        const defaultUsername = normalizedEmail.split('@')[0].replace(/[^a-z0-9_]/g, '') + Math.floor(100 + Math.random() * 900);
-        await supabase.from('profiles').upsert({
-          id: cred.user.uid,
-          email: cred.user.email || normalizedEmail,
-          username: defaultUsername,
-          username_normalized: defaultUsername.toLowerCase(),
-          display_name: name,
-          avatar_color: 'bg-[#E50914] text-white',
-          is_online: true,
-          is_discoverable: true,
-          status_message: 'Online in vonChat Obsidian 🔥'
-        });
+
+        // Generate a deterministic username from the UID to prevent collisions
+        const baseUsername = normalizedEmail.split('@')[0].replace(/[^a-z0-9_]/g, '');
+        const defaultUsername = baseUsername + cred.user.uid.slice(0, 4);
+        const defaultUsernameNormalized = defaultUsername.toLowerCase();
+
+        // Check if a profile already exists for this UID
+        const { data: existing } = await supabase
+          .from('profiles')
+          .select('username')
+          .eq('id', cred.user.uid)
+          .maybeSingle();
+
+        if (existing) {
+          // Profile exists - update it without changing the username
+          await supabase.from('profiles').update({
+            display_name: name,
+            is_online: true,
+            status_message: 'Online in vonChat Obsidian 🔥',
+            last_seen_at: new Date().toISOString()
+          }).eq('id', cred.user.uid);
+        } else {
+          // Create new profile with deterministic username
+          await supabase.from('profiles').upsert({
+            id: cred.user.uid,
+            email: normalizedEmail,
+            username: defaultUsername,
+            username_normalized: defaultUsernameNormalized,
+            display_name: name,
+            avatar_color: 'bg-[#E50914] text-white',
+            is_online: true,
+            is_discoverable: true,
+            status_message: 'Online in vonChat Obsidian 🔥'
+          }, { onConflict: 'id' });
+        }
       }
       return { error: null };
     } catch (error: any) {
@@ -345,14 +368,18 @@ export const ChatProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       if (fUser) {
         const token = await fUser.getIdToken(true);
         setSupabaseAuthToken(token);
-        
-        const defaultUsername = fUser.email 
-          ? fUser.email.split('@')[0].toLowerCase().replace(/[^a-z0-9_]/g, '') + Math.floor(100 + Math.random() * 900)
-          : `user_${fUser.uid.slice(0, 6)}`;
 
+        // Generate a deterministic username from the UID to prevent collisions
+        const baseUsername = fUser.email
+          ? fUser.email.split('@')[0].toLowerCase().replace(/[^a-z0-9_]/g, '')
+          : `user_${fUser.uid.slice(0, 6)}`;
+        const defaultUsername = baseUsername + fUser.uid.slice(0, 4);
+        const defaultUsernameNormalized = defaultUsername.toLowerCase();
+
+        // Check if a profile already exists for this UID
         const { data: existing } = await supabase
           .from('profiles')
-          .select('*')
+          .select('username')
           .eq('id', fUser.uid)
           .maybeSingle();
 
@@ -361,14 +388,14 @@ export const ChatProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
             id: fUser.uid,
             email: fUser.email || '',
             username: defaultUsername,
-            username_normalized: defaultUsername.toLowerCase(),
+            username_normalized: defaultUsernameNormalized,
             display_name: fUser.displayName || fUser.email?.split('@')[0] || 'Google User',
             avatar_url: fUser.photoURL || '',
             avatar_color: 'bg-[#E50914] text-white',
             is_online: true,
             is_discoverable: true,
             status_message: 'Online via Google Auth 🔥'
-          });
+          }, { onConflict: 'id' });
         } else {
           await supabase.from('profiles').update({
             is_online: true,
