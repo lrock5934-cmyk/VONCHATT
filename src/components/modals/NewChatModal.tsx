@@ -27,15 +27,20 @@ export const NewChatModal: React.FC<NewChatModalProps> = ({ isOpen, onClose, onO
 
       setSearching(true);
       try {
-        const { data, error } = await supabase.rpc('search_users_by_username', {
-          search_query: query
-        });
+        const clean = query.toLowerCase().replace(/^@/, '');
+        
+        // Direct Supabase query with ilike and or
+        const { data, error } = await supabase
+          .from('profiles')
+          .select('*')
+          .neq('id', user?.id || '')
+          .or(`username_normalized.ilike.%${clean}%,display_name.ilike.%${clean}%`)
+          .limit(20);
 
         if (!error && data) {
           if (isMounted) setSearchResults(data as Profile[]);
         } else {
-          // Fallback to local filtering of allUsers if RPC fails or isn't created yet
-          const clean = query.toLowerCase().replace(/^@/, '');
+          // Fallback to local filtering of allUsers
           const localMatch = allUsers.filter(u => 
             u.id !== user?.id && (
               u.display_name.toLowerCase().includes(clean) ||
@@ -59,7 +64,7 @@ export const NewChatModal: React.FC<NewChatModalProps> = ({ isOpen, onClose, onO
       }
     };
 
-    const timer = setTimeout(searchDb, 300);
+    const timer = setTimeout(searchDb, 250);
     return () => {
       isMounted = false;
       clearTimeout(timer);
